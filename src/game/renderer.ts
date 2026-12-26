@@ -1,4 +1,3 @@
-
 import { PALETTE, WORLD } from './constants';
 import {
   CityBuilding,
@@ -12,29 +11,13 @@ import {
   StreetLamp,
 } from './types';
 
-// Mobile detection
-const isMobile = window.matchMedia('(pointer: coarse)').matches;
-
-// Hill settings
-const HILL_HEIGHT = 38;
-const HILL_LENGTH = 180;
-
-// Calculate hill position
-function getHillY(x: number, offset: number): number {
-  if (!isMobile) return WORLD.GROUND_Y;
-
-  return WORLD.GROUND_Y -
-    Math.sin((x + offset) / HILL_LENGTH) * HILL_HEIGHT;
+// Straight road for both desktop and mobile
+function getHillY(_x: number, _offset: number): number {
+  return WORLD.GROUND_Y;
 }
 
-// Calculate hill angle
-function getHillAngle(x: number, offset: number): number {
-  if (!isMobile) return 0;
-
-  return Math.atan(
-    -(HILL_HEIGHT / HILL_LENGTH) *
-    Math.cos((x + offset) / HILL_LENGTH)
-  );
+function getHillAngle(_x: number, _offset: number): number {
+  return 0;
 }
 
 export interface RenderContextState {
@@ -76,10 +59,8 @@ export function renderFrame(
   ctx.scale(scale, scale);
   ctx.translate(state.shakeX, state.shakeY);
 
-  // Sky and sun
   drawSkyAndSun(ctx, worldWidth, state.time, state.stars);
 
-  // City background
   drawCityLayer(
     ctx, state.skylineFar, worldWidth,
     WORLD.GROUND_Y - 12,
@@ -110,10 +91,9 @@ export function renderFrame(
     '#060a1e', 0.96, state.time, true
   );
 
-  // Street lamps
   drawStreetLamps(ctx, state.lamps, worldWidth);
 
-  // Hill road on mobile
+  // Straight road
   drawRoad(
     ctx,
     worldWidth,
@@ -122,7 +102,6 @@ export function renderFrame(
     state.time
   );
 
-  // Ground reflections
   drawGroundReflections(
     ctx,
     state.coins,
@@ -132,69 +111,28 @@ export function renderFrame(
     state.roadOffset
   );
 
-  // Speed lines
   drawSpeedLines(ctx, state.speedLines);
 
   // Coins
   for (const coin of state.coins) {
     if (!coin.collected) {
-      ctx.save();
-
-      const hillOffset =
-        getHillY(coin.x, state.roadOffset) - WORLD.GROUND_Y;
-
-      ctx.translate(0, hillOffset);
       drawCoin(ctx, coin, state.time);
-
-      ctx.restore();
     }
   }
 
   // Obstacles
   for (const obs of state.obstacles) {
-    ctx.save();
-
-    const centerX = obs.x + obs.width / 2;
-    const hillOffset =
-      getHillY(centerX, state.roadOffset) - WORLD.GROUND_Y;
-
-    ctx.translate(0, hillOffset);
     drawObstacle(ctx, obs, state.time);
-
-    ctx.restore();
   }
 
-  // Player slope rotation
-  ctx.save();
-
-  if (isMobile) {
-    const x = state.player.x;
-    const hillY = getHillY(x, state.roadOffset);
-    const angle = getHillAngle(x, state.roadOffset);
-
-    const jumpHeight = WORLD.GROUND_Y - state.player.y;
-
-    ctx.translate(x, hillY - jumpHeight);
-
-    if (state.player.grounded) {
-      ctx.rotate(angle);
-    }
-
-    ctx.translate(-x, -state.player.y);
-  }
-
+  // Player - no slope rotation
   drawPlayer(ctx, state.player, state.speed, state.time);
 
-  ctx.restore();
-
-  // Particles and score
   drawParticles(ctx, state.particles);
   drawFloatingTexts(ctx, state.floatingTexts);
 
-  // Vignette
   drawVignette(ctx, worldWidth, WORLD.HEIGHT);
 
-  // Screen flash
   if (state.flashAlpha > 0.004) {
     ctx.save();
     ctx.globalAlpha = state.flashAlpha;
@@ -229,7 +167,6 @@ function drawSkyAndSun(
   ctx.fillStyle = skyGrad;
   ctx.fillRect(-32, -32, worldWidth + 64, WORLD.GROUND_Y + 40);
 
-  // Stars
   for (const star of stars) {
     const twinkle =
       0.55 + 0.45 * Math.sin(time * star.twinkleSpeed + star.phase);
@@ -244,7 +181,6 @@ function drawSkyAndSun(
 
   ctx.globalAlpha = 1;
 
-  // Neon sun
   const sunX = worldWidth * 0.62;
   const sunY = WORLD.GROUND_Y - 118;
   const sunR = 112;
@@ -281,7 +217,6 @@ function drawSkyAndSun(
   ctx.fillStyle = sunGrad;
   ctx.fillRect(sunX - sunR, sunY - sunR, sunR * 2, sunR * 2);
 
-  // Sun stripes
   ctx.fillStyle = '#1b1144';
 
   const stripes = [
@@ -377,7 +312,6 @@ function drawCityLayer(
     ctx.closePath();
     ctx.fill();
 
-    // Building trim
     if (drawTrim) {
       ctx.save();
       ctx.strokeStyle = b.accentColor;
@@ -392,7 +326,6 @@ function drawCityLayer(
       ctx.restore();
     }
 
-    // Antenna
     if (b.roofStyle === 'antenna') {
       const ax = b.x + b.width * 0.5;
 
@@ -414,7 +347,6 @@ function drawCityLayer(
       ctx.restore();
     }
 
-    // Neon signs
     if (b.signColor && b.signWidth) {
       ctx.save();
 
@@ -433,7 +365,6 @@ function drawCityLayer(
       ctx.restore();
     }
 
-    // Windows
     ctx.save();
     ctx.globalAlpha = windowAlpha;
 
@@ -491,7 +422,7 @@ function drawStreetLamps(
 }
 
 // ========================================
-// HILL ROAD
+// STRAIGHT ROAD
 // ========================================
 
 function drawRoad(
@@ -505,19 +436,9 @@ function drawRoad(
 
   ctx.save();
 
-  // Curved terrain
-  ctx.beginPath();
-  ctx.moveTo(-40, WORLD.HEIGHT + 40);
-
-  for (let x = -40; x <= worldWidth + 40; x += 4) {
-    ctx.lineTo(x, getHillY(x, roadOffset));
-  }
-
-  ctx.lineTo(worldWidth + 40, WORLD.HEIGHT + 40);
-  ctx.closePath();
-
+  // Flat road surface
   const roadGrad = ctx.createLinearGradient(
-    0, groundY - HILL_HEIGHT, 0, WORLD.HEIGHT
+    0, groundY, 0, WORLD.HEIGHT
   );
 
   roadGrad.addColorStop(0, '#172554');
@@ -526,9 +447,9 @@ function drawRoad(
   roadGrad.addColorStop(1, '#050816');
 
   ctx.fillStyle = roadGrad;
-  ctx.fill();
+  ctx.fillRect(-40, groundY, worldWidth + 80, WORLD.HEIGHT - groundY + 40);
 
-  // Curved horizontal grid lines
+  // Straight horizontal grid lines
   const rows = [8, 22, 42, 68, 98];
 
   for (let i = 0; i < rows.length; i++) {
@@ -539,18 +460,12 @@ function drawRoad(
 
     ctx.lineWidth = 1;
     ctx.beginPath();
-
-    for (let x = -40; x <= worldWidth + 40; x += 4) {
-      const y = getHillY(x, roadOffset) + rows[i];
-
-      if (x === -40) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-
+    ctx.moveTo(-40, groundY + rows[i]);
+    ctx.lineTo(worldWidth + 40, groundY + rows[i]);
     ctx.stroke();
   }
 
-  // Scrolling grid
+  // Scrolling vertical grid
   const spacing = 84;
   const offset = roadOffset % spacing;
 
@@ -563,8 +478,8 @@ function drawRoad(
     x += spacing
   ) {
     ctx.beginPath();
-    ctx.moveTo(x, getHillY(x, roadOffset));
-    ctx.lineTo(x - 76, WORLD.HEIGHT + 24);
+    ctx.moveTo(x, groundY);
+    ctx.lineTo(x, WORLD.HEIGHT + 24);
     ctx.stroke();
   }
 
@@ -580,21 +495,14 @@ function drawRoad(
     x < worldWidth + dashSpacing;
     x += dashSpacing
   ) {
-    const y = getHillY(x, roadOffset) + 30;
     const len = Math.max(10, 34 + Math.min(24, (speed - 430) * 0.05));
-
-    ctx.fillRect(x, y, len, 3);
+    ctx.fillRect(x, groundY + 30, len, 3);
   }
 
-  // Glowing hill outline
+  // Straight glowing road boundary
   ctx.beginPath();
-
-  for (let x = -40; x <= worldWidth + 40; x += 4) {
-    const y = getHillY(x, roadOffset);
-
-    if (x === -40) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
+  ctx.moveTo(-40, groundY);
+  ctx.lineTo(worldWidth + 40, groundY);
 
   ctx.strokeStyle = PALETTE.cyan;
   ctx.shadowColor = PALETTE.cyan;
@@ -622,7 +530,7 @@ function drawGroundReflections(
   time: number,
   roadOffset: number
 ): void {
-  const groundY = getHillY(player.x, roadOffset);
+  const groundY = WORLD.GROUND_Y;
   const jumpHeight = Math.max(0, WORLD.GROUND_Y - player.y);
 
   const shadowScale = Math.max(0.32, 1 - jumpHeight / 210);
@@ -643,22 +551,17 @@ function drawGroundReflections(
 
   ctx.restore();
 
-  // Coin reflections
   for (const c of coins) {
     if (c.collected) continue;
 
-    const y = getHillY(c.x, roadOffset);
-
     ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(c.x, y + 5, 11, 2.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, groundY + 5, 11, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Obstacle reflections
   for (const obs of obstacles) {
     const cx = obs.x + obs.width * 0.5;
-    const y = getHillY(cx, roadOffset);
 
     const pulse = 0.85 + 0.15 * Math.sin(time * 7 + obs.pulseOffset);
 
@@ -667,11 +570,13 @@ function drawGroundReflections(
     ctx.fillStyle = 'rgba(168, 85, 247, 0.2)';
 
     ctx.beginPath();
-    ctx.ellipse(cx, y + 5, obs.width * 0.5, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, groundY + 5, obs.width * 0.5, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
   }
+
+  void roadOffset;
 }
 
 // ========================================
@@ -958,6 +863,7 @@ function drawOverheadGate(
 
   ctx.fillStyle = grad;
   roundRectPath(ctx, x, y, width, height, 6);
+
   ctx.fill();
 
   ctx.strokeStyle = PALETTE.magenta;
@@ -985,7 +891,6 @@ function drawPlayer(
 ): void {
   if (player.dead && player.deathTime > 0.12) return;
 
-  // Scarf trail
   if (player.scarf.length > 1) {
     ctx.save();
 
@@ -1047,7 +952,6 @@ function drawPlayerRun(
   ctx.save();
   ctx.translate(0, -bob);
 
-  // Back leg
   drawLimb(
     ctx, -2, -26,
     -2 + strideOpp * 15, -13,
@@ -1055,7 +959,6 @@ function drawPlayerRun(
     '#1e293b', '#a855f7', 5.8
   );
 
-  // Back arm
   drawLimb(
     ctx, 2, -44,
     2 + stride * 12, -33,
@@ -1063,7 +966,6 @@ function drawPlayerRun(
     '#1e293b', '#a855f7', 4.6
   );
 
-  // Body
   ctx.save();
   ctx.translate(0, -28);
   ctx.rotate(lean);
@@ -1078,7 +980,6 @@ function drawPlayerRun(
   ctx.fill();
   ctx.stroke();
 
-  // Chest
   ctx.shadowBlur = 0;
   ctx.strokeStyle = PALETTE.cyanBright;
 
@@ -1087,7 +988,6 @@ function drawPlayerRun(
   ctx.lineTo(4, -5);
   ctx.stroke();
 
-  // Helmet
   ctx.fillStyle = '#0c1229';
   ctx.strokeStyle = PALETTE.cyan;
   ctx.shadowColor = PALETTE.cyan;
@@ -1098,7 +998,6 @@ function drawPlayerRun(
   ctx.fill();
   ctx.stroke();
 
-  // Visor
   ctx.shadowColor = '#22d3ee';
   ctx.fillStyle = '#67e8f9';
 
@@ -1107,7 +1006,6 @@ function drawPlayerRun(
 
   ctx.restore();
 
-  // Front leg
   drawLimb(
     ctx, 2, -26,
     2 + stride * 16, -13,
@@ -1115,7 +1013,6 @@ function drawPlayerRun(
     '#0f172a', PALETTE.cyan, 6.2
   );
 
-  // Front arm
   drawLimb(
     ctx, 4, -44,
     4 + strideOpp * 13, -33,
@@ -1161,7 +1058,6 @@ function drawPlayerJump(
   ctx.fill();
   ctx.stroke();
 
-  // Helmet
   ctx.fillStyle = '#0c1229';
 
   ctx.beginPath();
@@ -1169,7 +1065,6 @@ function drawPlayerJump(
   ctx.fill();
   ctx.stroke();
 
-  // Visor
   ctx.fillStyle = '#a5f3fc';
   roundRectPath(ctx, 3, -61, 10.5, 5.5, 2.5);
   ctx.fill();
@@ -1225,7 +1120,6 @@ function drawPlayerSlide(ctx: CanvasRenderingContext2D): void {
 
   ctx.restore();
 
-  // Helmet
   ctx.fillStyle = '#0c1229';
   ctx.strokeStyle = PALETTE.cyan;
   ctx.lineWidth = 2;

@@ -19,67 +19,47 @@ const INITIAL_HUD: HudSnapshot = {
 
 // Detect mobile devices
 const isMobileDevice = () => {
-  return window.matchMedia('(pointer: coarse)').matches ||
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-};
-
-// Mobile landscape mode
-const enterLandscapeMode = async () => {
-  if (!isMobileDevice()) return;
-
-  try {
-    if (
-      !document.fullscreenElement &&
-      document.documentElement.requestFullscreen
-    ) {
-      await document.documentElement.requestFullscreen();
-    }
-
-    const orientation = screen.orientation as ScreenOrientation & {
-      lock?: (mode: string) => Promise<void>;
-    };
-
-    if (orientation?.lock) {
-      await orientation.lock('landscape');
-    }
-  } catch (error) {
-    console.log('Landscape lock unavailable:', error);
-  }
+  return (
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
 };
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
+
+  const touchStartRef = useRef<number | null>(null);
   const swipeTriggeredRef = useRef(false);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
 
-  const [isPortrait, setIsPortrait] = useState(() => {
-    return isMobileDevice() &&
-      window.innerHeight > window.innerWidth;
+  const [rotated, setRotated] = useState(() => {
+    return (
+      isMobileDevice() &&
+      window.innerHeight > window.innerWidth
+    );
   });
 
-  // Detect portrait and landscape changes
+  // Automatically rotate game layout
   useEffect(() => {
-    const checkOrientation = () => {
-      const portrait =
+    const updateOrientation = () => {
+      setRotated(
         isMobileDevice() &&
-        window.innerHeight > window.innerWidth;
-
-      setIsPortrait(portrait);
+        window.innerHeight > window.innerWidth
+      );
     };
 
-    checkOrientation();
+    updateOrientation();
 
-    window.addEventListener('resize', checkOrientation);
-    window.addEventListener('orientationchange', checkOrientation);
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', updateOrientation);
 
     return () => {
-      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('resize', updateOrientation);
       window.removeEventListener(
         'orientationchange',
-        checkOrientation
+        updateOrientation
       );
     };
   }, []);
@@ -102,27 +82,23 @@ export default function App() {
     };
   }, []);
 
-  // Pause game when phone returns to portrait
+  // Notify canvas when layout changes
   useEffect(() => {
-    if (isPortrait && hud.gameState === 'PLAYING') {
-      engineRef.current?.pauseGame();
-    }
-  }, [isPortrait, hud.gameState]);
+    window.dispatchEvent(new Event('resize'));
+  }, [rotated]);
 
   // Keyboard controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const engine = engineRef.current;
-      if (!engine || isPortrait) return;
+      if (!engine) return;
 
-      const code = e.code;
-
-      if (code === 'KeyM') {
+      if (e.code === 'KeyM') {
         engine.toggleMute();
         return;
       }
 
-      if (code === 'KeyP' || code === 'Escape') {
+      if (e.code === 'KeyP' || e.code === 'Escape') {
         if (
           hud.gameState === 'PLAYING' ||
           hud.gameState === 'PAUSED'
@@ -134,9 +110,9 @@ export default function App() {
       }
 
       if (
-        code === 'Space' ||
-        code === 'ArrowUp' ||
-        code === 'KeyW'
+        e.code === 'Space' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'KeyW'
       ) {
         e.preventDefault();
         if (e.repeat) return;
@@ -152,7 +128,7 @@ export default function App() {
         return;
       }
 
-      if (code === 'Enter') {
+      if (e.code === 'Enter') {
         if (
           hud.gameState === 'TITLE_MENU' ||
           hud.gameState === 'GAME_OVER'
@@ -166,7 +142,7 @@ export default function App() {
         return;
       }
 
-      if (code === 'ArrowDown' || code === 'KeyS') {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         e.preventDefault();
         if (e.repeat) return;
 
@@ -195,8 +171,8 @@ export default function App() {
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden && engineRef.current) {
-        engineRef.current.pauseGame();
+      if (document.hidden) {
+        engineRef.current?.pauseGame();
       }
     };
 
@@ -215,51 +191,59 @@ export default function App() {
         onVisibilityChange
       );
     };
-  }, [hud.gameState, isPortrait]);
+  }, [hud.gameState]);
 
-  // Mobile swipe controls
+  // Touch controls for rotated and normal layouts
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLCanvasElement>) => {
-      if (e.touches.length === 0 || isPortrait) return;
+      if (e.touches.length === 0) return;
 
-      touchStartYRef.current = e.touches[0].clientY;
+      const touch = e.touches[0];
+
+      touchStartRef.current = rotated
+        ? -touch.clientX
+        : touch.clientY;
+
       swipeTriggeredRef.current = false;
     },
-    [isPortrait]
+    [rotated]
   );
 
   const handleTouchMove = useCallback(
     (e: React.TouchEvent<HTMLCanvasElement>) => {
       if (
-        isPortrait ||
         hud.gameState !== 'PLAYING' ||
-        touchStartYRef.current === null ||
+        touchStartRef.current === null ||
         swipeTriggeredRef.current ||
         e.touches.length === 0
       ) {
         return;
       }
 
-      const deltaY =
-        e.touches[0].clientY - touchStartYRef.current;
+      const touch = e.touches[0];
 
-      if (deltaY < -28) {
+      const currentPosition = rotated
+        ? -touch.clientX
+        : touch.clientY;
+
+      const delta = currentPosition - touchStartRef.current;
+
+      if (delta < -28) {
         swipeTriggeredRef.current = true;
         engineRef.current?.pressJump();
-      } else if (deltaY > 28) {
+      } else if (delta > 28) {
         swipeTriggeredRef.current = true;
         engineRef.current?.pressSlide();
       }
     },
-    [hud.gameState, isPortrait]
+    [hud.gameState, rotated]
   );
 
   const handleTouchEnd = useCallback(() => {
     if (
-      !isPortrait &&
       hud.gameState === 'PLAYING' &&
       !swipeTriggeredRef.current &&
-      touchStartYRef.current !== null
+      touchStartRef.current !== null
     ) {
       engineRef.current?.pressJump();
 
@@ -271,129 +255,93 @@ export default function App() {
       engineRef.current?.releaseSlide();
     }
 
-    touchStartYRef.current = null;
+    touchStartRef.current = null;
     swipeTriggeredRef.current = false;
-  }, [hud.gameState, isPortrait]);
+  }, [hud.gameState]);
 
   // Game actions
-  const handleStart = useCallback(async () => {
-    await enterLandscapeMode();
+  const handleStart = useCallback(() => {
     engineRef.current?.startGame();
   }, []);
 
-  const handleResume = useCallback(async () => {
-    await enterLandscapeMode();
+  const handleResume = useCallback(() => {
     engineRef.current?.resumeGame();
   }, []);
 
-  const handleRestart = useCallback(async () => {
-    await enterLandscapeMode();
+  const handleRestart = useCallback(() => {
     engineRef.current?.startGame();
   }, []);
 
-  const handleReturnToMenu = useCallback(
-    () => engineRef.current?.returnToMenu(),
-    []
-  );
+  const handleReturnToMenu = useCallback(() => {
+    engineRef.current?.returnToMenu();
+  }, []);
 
-  const handleTogglePause = useCallback(
-    () => engineRef.current?.togglePause(),
-    []
-  );
+  const handleTogglePause = useCallback(() => {
+    engineRef.current?.togglePause();
+  }, []);
 
-  const handleToggleMute = useCallback(
-    () => engineRef.current?.toggleMute(),
-    []
-  );
+  const handleToggleMute = useCallback(() => {
+    engineRef.current?.toggleMute();
+  }, []);
 
   return (
-    <main
-      className="relative h-screen w-screen overflow-hidden bg-[#060918]"
-      style={{ height: '100dvh', touchAction: 'none' }}
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        overflow: 'hidden',
+        background: '#060918',
+        touchAction: 'none',
+      }}
     >
-      {/* Rotate phone screen */}
-      {isPortrait && (
-        <div
-          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#060918] text-white"
-        >
-          <div
-            style={{
-              fontSize: '75px',
-              animation: 'rotatePhone 2s ease-in-out infinite',
-            }}
-          >
-            📱
-          </div>
+      <main
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: rotated ? '100dvh' : '100%',
+          height: rotated ? '100vw' : '100%',
+          transformOrigin: 'top left',
+          transform: rotated
+            ? 'translateX(100vw) rotate(90deg)'
+            : 'none',
+          overflow: 'hidden',
+          background: '#060918',
+          touchAction: 'none',
+        }}
+      >
+        <canvas
+          ref={canvasRef}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          className="block h-full w-full"
+          aria-label="NEON DASH game canvas"
+        />
 
-          <h1 className="mt-6 text-2xl font-bold text-[#00f5ff]">
-            Rotate Your Phone
-          </h1>
+        <HudBar
+          hud={hud}
+          onTogglePause={handleTogglePause}
+          onToggleMute={handleToggleMute}
+        />
 
-          <p className="mt-3 px-6 text-center text-gray-300">
-            Please turn your phone horizontally
-            to play NEON DASH.
-          </p>
+        <GameOverlay
+          hud={hud}
+          onStart={handleStart}
+          onResume={handleResume}
+          onRestart={handleRestart}
+          onReturnToMenu={handleReturnToMenu}
+        />
 
-          <p className="mt-6 text-sm text-gray-400">
-            Landscape Mode Required
-          </p>
-
-          <style>{`
-            @keyframes rotatePhone {
-              0%, 100% {
-                transform: rotate(0deg);
-              }
-              50% {
-                transform: rotate(90deg);
-              }
-            }
-          `}</style>
-        </div>
-      )}
-
-      {/* Game canvas */}
-      <canvas
-        ref={canvasRef}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        className="block h-full w-full"
-        aria-label="NEON DASH game canvas"
-      />
-
-      {!isPortrait && (
-        <>
-          <HudBar
-            hud={hud}
-            onTogglePause={handleTogglePause}
-            onToggleMute={handleToggleMute}
-          />
-
-          <GameOverlay
-            hud={hud}
-            onStart={handleStart}
-            onResume={handleResume}
-            onRestart={handleRestart}
-            onReturnToMenu={handleReturnToMenu}
-          />
-
-          <TouchControls
-            visible={hud.gameState === 'PLAYING'}
-            onJumpDown={() =>
-              engineRef.current?.pressJump()
-            }
-            onJumpUp={() =>
-              engineRef.current?.releaseJump()
-            }
-            onSlideDown={() =>
-              engineRef.current?.pressSlide()
-            }
-            onSlideUp={() =>
-              engineRef.current?.releaseSlide()
-            }
-          />
-        </>
-      )}
-    </main>
+        <TouchControls
+          visible={hud.gameState === 'PLAYING'}
+          onJumpDown={() => engineRef.current?.pressJump()}
+          onJumpUp={() => engineRef.current?.releaseJump()}
+          onSlideDown={() => engineRef.current?.pressSlide()}
+          onSlideUp={() => engineRef.current?.releaseSlide()}
+        />
+      </main>
+    </div>
   );
 }

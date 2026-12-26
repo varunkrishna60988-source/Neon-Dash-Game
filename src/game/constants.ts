@@ -15,6 +15,8 @@ export const WORLD = {
   PLAYER_X: 168,
 } as const;
 
+const isMobile = window.matchMedia("(pointer: coarse)").matches;
+
 export const PHYSICS = {
   GRAVITY: 2350,
   FALL_GRAVITY_MULT: 1.28,
@@ -25,14 +27,13 @@ export const PHYSICS = {
   JUMP_BUFFER_TIME: 0.12,
   SLIDE_DURATION: 0.58,
   SLIDE_MIN_DURATION: 0.36,
-  BASE_SPEED: 430,
-  MAX_SPEED: 940,
-  /** Speed ramp acceleration in px/s per second of play */
-  SPEED_RAMP_PER_SEC: 13.5,
-  /** Slightly softens the ramp after high speed so it feels thrilling but playable */
+
+  BASE_SPEED: isMobile ? 260 : 430,
+  MAX_SPEED: isMobile ? 560 : 940,
+  SPEED_RAMP_PER_SEC: isMobile ? 8 : 13.5,
+
   MAX_DT: 0.05,
 } as const;
-
 export const PLAYER_DIMS = {
   WIDTH: 34,
   STAND_HEIGHT: 66,

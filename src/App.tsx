@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameOverlay } from './components/GameOverlay';
 import { HudBar } from './components/HudBar';
@@ -17,6 +18,25 @@ const INITIAL_HUD: HudSnapshot = {
   deathReason: null,
 };
 
+// Mobile landscape mode
+const enterLandscapeMode = async () => {
+  const isMobile = window.matchMedia('(max-width: 768px)').matches;
+
+  if (!isMobile) return;
+
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    }
+
+    if (screen.orientation?.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch (error) {
+    console.log('Landscape mode could not be enabled:', error);
+  }
+};
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
@@ -25,6 +45,7 @@ export default function App() {
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
 
+  // Initialize game engine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -32,6 +53,7 @@ export default function App() {
     const engine = new GameEngine(canvas, (snapshot) => {
       setHud(snapshot);
     });
+
     engineRef.current = engine;
     engine.startLoop();
 
@@ -88,6 +110,7 @@ export default function App() {
       if (code === 'ArrowDown' || code === 'KeyS') {
         e.preventDefault();
         if (e.repeat) return;
+
         if (hud.gameState === 'PLAYING') {
           engine.pressSlide();
         }
@@ -114,6 +137,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
@@ -121,19 +145,29 @@ export default function App() {
     };
   }, [hud.gameState]);
 
-  // Direct canvas swipe controls for mobile
-  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
-    if (e.touches.length === 0) return;
-    touchStartYRef.current = e.touches[0].clientY;
-    swipeTriggeredRef.current = false;
-  }, []);
+  // Mobile swipe controls
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLCanvasElement>) => {
+      if (e.touches.length === 0) return;
+
+      touchStartYRef.current = e.touches[0].clientY;
+      swipeTriggeredRef.current = false;
+    },
+    []
+  );
 
   const handleTouchMove = useCallback(
     (e: React.TouchEvent<HTMLCanvasElement>) => {
-      if (hud.gameState !== 'PLAYING' || touchStartYRef.current === null || swipeTriggeredRef.current) {
+      if (
+        hud.gameState !== 'PLAYING' ||
+        touchStartYRef.current === null ||
+        swipeTriggeredRef.current
+      ) {
         return;
       }
+
       const deltaY = e.touches[0].clientY - touchStartYRef.current;
+
       if (deltaY < -28) {
         swipeTriggeredRef.current = true;
         engineRef.current?.pressJump();
@@ -146,24 +180,55 @@ export default function App() {
   );
 
   const handleTouchEnd = useCallback(() => {
-    if (hud.gameState === 'PLAYING' && !swipeTriggeredRef.current && touchStartYRef.current !== null) {
-      // Quick tap anywhere on the play canvas triggers a snappy jump
+    if (
+      hud.gameState === 'PLAYING' &&
+      !swipeTriggeredRef.current &&
+      touchStartYRef.current !== null
+    ) {
       engineRef.current?.pressJump();
-      setTimeout(() => engineRef.current?.releaseJump(), 90);
+
+      setTimeout(() => {
+        engineRef.current?.releaseJump();
+      }, 90);
     } else if (swipeTriggeredRef.current) {
       engineRef.current?.releaseJump();
       engineRef.current?.releaseSlide();
     }
+
     touchStartYRef.current = null;
     swipeTriggeredRef.current = false;
   }, [hud.gameState]);
 
-  const handleStart = useCallback(() => engineRef.current?.startGame(), []);
-  const handleResume = useCallback(() => engineRef.current?.resumeGame(), []);
-  const handleRestart = useCallback(() => engineRef.current?.startGame(), []);
-  const handleReturnToMenu = useCallback(() => engineRef.current?.returnToMenu(), []);
-  const handleTogglePause = useCallback(() => engineRef.current?.togglePause(), []);
-  const handleToggleMute = useCallback(() => engineRef.current?.toggleMute(), []);
+  // Game actions
+  const handleStart = useCallback(async () => {
+    await enterLandscapeMode();
+    engineRef.current?.startGame();
+  }, []);
+
+  const handleResume = useCallback(async () => {
+    await enterLandscapeMode();
+    engineRef.current?.resumeGame();
+  }, []);
+
+  const handleRestart = useCallback(async () => {
+    await enterLandscapeMode();
+    engineRef.current?.startGame();
+  }, []);
+
+  const handleReturnToMenu = useCallback(
+    () => engineRef.current?.returnToMenu(),
+    []
+  );
+
+  const handleTogglePause = useCallback(
+    () => engineRef.current?.togglePause(),
+    []
+  );
+
+  const handleToggleMute = useCallback(
+    () => engineRef.current?.toggleMute(),
+    []
+  );
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#060918]">

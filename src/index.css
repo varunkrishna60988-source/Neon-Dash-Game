@@ -1,3 +1,4 @@
+
 @import "tailwindcss";
 
 @theme {
@@ -12,6 +13,7 @@
   #root {
     width: 100%;
     height: 100%;
+    min-height: 100%;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -21,6 +23,54 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overscroll-behavior: none;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+}
+
+/* Mobile landscape layout */
+@media screen and (max-width: 768px) and (orientation: landscape) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  body {
+    position: fixed;
+    inset: 0;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* Mobile portrait fallback */
+@media screen and (max-width: 768px) and (orientation: portrait) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
   }
 }
 
@@ -44,7 +94,11 @@
 }
 
 .neon-panel {
-  background: linear-gradient(180deg, rgba(11, 16, 40, 0.84) 0%, rgba(7, 10, 26, 0.92) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(11, 16, 40, 0.84) 0%,
+    rgba(7, 10, 26, 0.92) 100%
+  );
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(56, 189, 248, 0.24);
